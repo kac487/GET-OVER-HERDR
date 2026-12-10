@@ -2,7 +2,7 @@
 
 ![GET OVER HERDR!](assets/get-over-herdr-info.webp)
 
-A [Herdr](https://herdr.dev) plugin for pulling remote workspaces—tabs, split layouts, git worktrees, and live AI coding agent sessions—from any SSH machine onto Local without stopping Herdr.
+A [Herdr](https://herdr.dev) plugin and CLI for pulling remote workspaces—tabs, exact split layouts, git worktrees, and live AI coding agent sessions—from any SSH machine onto Local without stopping Herdr or losing context.
 
 ```mermaid
 flowchart LR
@@ -22,26 +22,46 @@ flowchart LR
 herdr plugin install kac487/GET-OVER-HERDR
 ```
 
-That's it—the installer checks prerequisites (`python3`, `ssh`, `rsync`, `git`), binds `prefix+shift+p` if unmapped, and reloads Herdr.
+The installer checks prerequisites (`python3`, `ssh`, `rsync`, `git`), maps `prefix+shift+p` automatically if unmapped (leaving existing bindings untouched), and reloads running Herdr sessions. Set `GET_OVER_HERDR_NO_KEYBIND=1` to opt out of editing `config.toml`.
 
 Press `prefix+shift+p` from Local to open the picker:
-- **`Enter`** — copy workspace and agent sessions to Local
-- **`Ctrl-X`** — move to Local and close the remote workspace
+- **`Enter`** — copy the workspace and its agent sessions to Local (keeps remote alive)
+- **`Ctrl-X`** — move to Local (closes the remote workspace after local replay succeeds)
 - **`Esc`** — cancel
 
-*(If you haven't added machines via `herdr machine add <host>`, the popup prompts you for an SSH host directly.)*
+If you haven't added machines with `herdr machine add <host>`, the popup prompts you for an SSH host directly.
 
 ## Supported harnesses
 
-`agy` (Antigravity CLI) · `claude` (Claude Code) · `codex` · `omp` · `pi` · `opencode`
+| Harness | Resume command |
+|---|---|
+| **Antigravity CLI (`agy`)** | `agy --conversation <uuid>` |
+| **Claude Code (`claude`)** | `claude --resume <uuid>` |
+| **Codex (`codex`)** | `codex resume <uuid>` |
+| **OMP (`omp`)** | `omp --resume=<path-or-id>` |
+| **Pi (`pi`)** | `pi --session <path-or-id>` |
+| **OpenCode (`opencode`)** | `opencode --session <id>` |
 
-## Requirements & notes
+## CLI usage
 
-- [Herdr](https://herdr.dev) `>= 0.9.5`, `python3 >= 3.10`, `ssh`, `rsync`, `git` (`fzf` optional)
-- Code travels via Git—local directories must exist and git working trees must be clean on both machines
-- `$HOME` and repo paths should match across machines
+You can also install `get-over-herdr` onto your `PATH` (`uv tool install git+https://github.com/kac487/GET-OVER-HERDR`) and run it directly:
+
+```bash
+get-over-herdr                                      # picker across saved Herdr machines
+get-over-herdr --host <ssh-host>                    # picker against any SSH host directly
+get-over-herdr workspace <host> <ws_id> [--move]    # pull one workspace non-interactively
+get-over-herdr session <host> <agent> <session_id>  # pull one agent session standalone
+get-over-herdr uninstall                            # remove keybinding + uninstall plugin
+```
+
+## Requirements & caveats
+
+- **Requirements:** [Herdr](https://herdr.dev) `>= 0.9.5`, `python3 >= 3.10`, `ssh`, `rsync`, `git` (`fzf` optional; falls back to a numbered picker).
+- **Code travels via Git:** local directories must exist and git working trees must be clean on both machines (`--allow-dirty` overrides).
+- **Path parity:** `$HOME` and repo paths should match across machines.
+- **Avoid diverging UUIDs:** use `Ctrl-X` / `--move` (or close the remote pane) once you take over a thread locally.
 
 ## More docs
 
-- [Architecture, CLI usage, installer options, uninstall & development](docs/architecture.md)
+- [Architecture, live-safe sync internals, installer options & development](docs/architecture.md)
 - [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
