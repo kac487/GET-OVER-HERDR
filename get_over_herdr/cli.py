@@ -206,10 +206,14 @@ def _pick_interactive(
     else:
         machines = list_machines()
         if not machines:
-            raise RuntimeError(
-                "No saved Herdr machines. Add one with `herdr machine add <ssh-host>`, "
-                "or pass `--host <ssh-host>` to query directly over SSH."
-            )
+            print("No saved Herdr machines (tip: `herdr machine add <host>` saves machines permanently).")
+            try:
+                typed_host = input("SSH host to pull from (empty to cancel): ").strip()
+            except EOFError:
+                typed_host = ""
+            if not typed_host:
+                return
+            machines = [resolve_machine(typed_host, remote_session=remote_session)]
 
     choices = []
     skipped_machines = 0
