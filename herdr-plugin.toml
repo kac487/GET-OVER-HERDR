@@ -1,0 +1,27 @@
+id = "get-over-herdr"
+name = "GET OVER HERDR!"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "GET OVER HERE! Pull remote Herdr workspaces and AI coding agent sessions to Local"
+platforms = ["linux", "macos"]
+
+# During `herdr plugin install`, map `prefix+shift+p` in config.toml only if unmapped
+# (and neither `get-over-herdr.pull` nor `prefix+shift+p` is already configured).
+# Set `GET_OVER_HERDR_NO_KEYBIND=1` to skip touching config.toml.
+[[build]]
+command = ["python3", "-B", "bin/get-over-herdr", "install", "--keybind-only"]
+platforms = ["linux", "macos"]
+
+[[actions]]
+id = "pull"
+title = "GET OVER HERDR! Pull remote workspace to Local"
+contexts = ["workspace"]
+command = ["sh", "-c", "exec \"${HERDR_BIN_PATH:-herdr}\" plugin pane open --plugin \"${HERDR_PLUGIN_ID:-get-over-herdr}\" --entrypoint picker"]
+
+[[panes]]
+id = "picker"
+title = "GET OVER HERDR!"
+placement = "popup"
+width = "60%"
+height = "40%"
+command = ["sh", "-c", "exec python3 -B \"$HERDR_PLUGIN_ROOT/bin/get-over-herdr\" --popup"]
