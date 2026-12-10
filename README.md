@@ -16,6 +16,14 @@ flowchart LR
     Replay -. optional .-> Close
 ```
 
+## Why it works this way
+
+Naive cross-machine syncing breaks in two ways:
+- Syncing Herdr's `session.json` across running servers causes autosave clobber and couples to internal schema versions.
+- Syncing live harness directories (`~/.gemini/antigravity-cli`, `~/.local/share/opencode`) with Syncthing or raw `rsync` corrupts active SQLite WAL databases.
+
+`get-over-herdr` avoids both by driving **Herdr's public API** (`api snapshot`, `layout.export`, `layout.apply`, `worktree open`) and transferring only the targeted workspace's active sessions over a single SSH `ControlMaster` connection while Herdr stays running.
+
 ## Install
 
 ```bash
@@ -31,16 +39,18 @@ Press `prefix+shift+p` from Local to open the picker:
 
 If you haven't added machines with `herdr machine add <host>`, the popup prompts you for an SSH host directly.
 
-## Supported harnesses
+## Supported agent harnesses
 
-| Harness | Resume command |
-|---|---|
-| **Antigravity CLI (`agy`)** | `agy --conversation <uuid>` |
-| **Claude Code (`claude`)** | `claude --resume <uuid>` |
-| **Codex (`codex`)** | `codex resume <uuid>` |
-| **OMP (`omp`)** | `omp --resume=<path-or-id>` |
-| **Pi (`pi`)** | `pi --session <path-or-id>` |
-| **OpenCode (`opencode`)** | `opencode --session <id>` |
+| Harness | Live-safe sync | Resume command |
+|---|---|---|
+| **Antigravity CLI (`agy`)** | Remote `sqlite3.Connection.backup()` (+ `conversation_parents` descendants), `brain/`, `annotations/` | `agy --conversation <uuid>` |
+| **Claude Code (`claude`)** | `rsync -auz` of `.jsonl`, subagent dir, `file-history/`, `tasks/` | `claude --resume <uuid>` |
+| **Codex (`codex`)** | `rsync -auz` of rollout `.jsonl` | `codex resume <uuid>` |
+| **OMP (`omp`)** | `rsync -auz` of `.jsonl`, companion dir, `blobs/` | `omp --resume=<path-or-id>` |
+| **Pi (`pi`)** | `rsync -auz` of `.jsonl` | `pi --session <path-or-id>` |
+| **OpenCode (`opencode`)** | `opencode session export --standalone` -> `opencode session import --standalone` | `opencode --session <id>` |
+
+Plain shell panes, dev servers, and port-forwards reopen as fresh shells in their saved `cwd`.
 
 ## CLI usage
 
@@ -51,7 +61,6 @@ get-over-herdr                                      # picker across saved Herdr 
 get-over-herdr --host <ssh-host>                    # picker against any SSH host directly
 get-over-herdr workspace <host> <ws_id> [--move]    # pull one workspace non-interactively
 get-over-herdr session <host> <agent> <session_id>  # pull one agent session standalone
-get-over-herdr uninstall                            # remove keybinding + uninstall plugin
 ```
 
 ## Requirements & caveats
@@ -61,7 +70,20 @@ get-over-herdr uninstall                            # remove keybinding + uninst
 - **Path parity:** `$HOME` and repo paths should match across machines.
 - **Avoid diverging UUIDs:** use `Ctrl-X` / `--move` (or close the remote pane) once you take over a thread locally.
 
+## Uninstall
+
+```bash
+# If installed as a CLI (removes config.toml keybinding + uninstalls Herdr plugin)
+get-over-herdr uninstall
+uv tool uninstall get-over-herdr   # if installed via uv
+
+# If installed only via `herdr plugin install`
+herdr plugin uninstall get-over-herdr
+```
+
+*(When uninstalling directly via `herdr plugin uninstall`, also remove the `get-over-herdr.pull` block from `~/.config/herdr/config.toml`.)*
+
 ## More docs
 
-- [Architecture, live-safe sync internals, installer options & development](docs/architecture.md)
+- [Installer options, CLI reference & development](docs/architecture.md)
 - [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
