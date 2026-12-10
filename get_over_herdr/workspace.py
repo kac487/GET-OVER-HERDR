@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import socket
 import subprocess
 import time
@@ -78,13 +79,34 @@ def list_machines() -> list[dict]:
     """Return all enabled SSH machine profiles saved in Herdr.
 
     Returns:
-        List of profile dicts (`id`, `label`, `target`, `session`, `enabled`).
+        List of profile dicts (`id`, `label`, `target`, `session`, `enabled`, `saved`).
     """
     return [
-        machine
+        {**machine, "saved": True}
         for machine in herdr_cli("machine", "list", "--json")
         if machine.get("enabled", True)
     ]
+
+
+def resolve_machine(selector: str, *, remote_session: str = "default") -> dict:
+    """Resolve `selector` to a saved Herdr machine profile, or fall back to an ad-hoc SSH target.
+
+    Args:
+        selector: Saved machine label/ID/target, or any raw SSH host (`workbox`, `ssh://...`).
+        remote_session: Remote Herdr session name used when `selector` is an ad-hoc SSH host.
+
+    Returns:
+        Machine dict containing `label`, `target`, `session`, and `saved` (`bool`).
+    """
+    for machine in list_machines():
+        if selector in (machine["label"], machine["id"], machine["target"]):
+            return machine
+    return {
+        "label": selector,
+        "target": selector,
+        "session": remote_session or "default",
+        "saved": False,
+    }
 
 
 def remote_snapshot(machine_label: str) -> dict:
@@ -97,6 +119,47 @@ def remote_snapshot(machine_label: str) -> dict:
         Snapshot dict containing `workspaces`, `tabs`, `panes`, `agents`, and `layouts`.
     """
     return herdr_cli("api", "snapshot", machine=machine_label)["result"]["snapshot"]
+
+
+def remote_snapshot_ssh(ssh: dict, remote_session: str = "default") -> dict:
+    """Fetch a live session snapshot over plain SSH (works without `herdr machine add`).
+
+    Args:
+        ssh: Transport dict yielded by `ssh_mux()`.
+        remote_session: Remote Herdr session name (usually `"default"`).
+
+    Returns:
+        Snapshot dict containing `workspaces`, `tabs`, `panes`, `agents`, and `layouts`.
+
+    Raises:
+        RuntimeError: If `herdr api snapshot` fails on the remote host.
+    """
+    sess = shlex.quote(remote_session or "default")
+    res = ssh["run"](f"herdr --session {sess} api snapshot", check=False)
+    if res.returncode != 0 or not res.stdout.strip():
+        err = res.stderr.decode("utf-8", "replace").strip() or res.stdout.decode("utf-8", "replace").strip()
+        raise RuntimeError(f"Remote `herdr api snapshot` failed: {err}")
+    return json.loads(res.stdout)["result"]["snapshot"]
+
+
+def close_remote_workspace(machine: dict, workspace_id: str, ssh: dict | None = None) -> None:
+    """Close `workspace_id` on a saved Herdr machine or ad-hoc SSH host.
+
+    Args:
+        machine: Machine dict from `list_machines()` or `resolve_machine()`.
+        workspace_id: Remote workspace ID to close.
+        ssh: Open transport dict from `ssh_mux()` (used when `machine["saved"]` is False).
+    """
+    if machine.get("saved", True):
+        herdr_cli("workspace", "close", workspace_id, machine=machine["label"])
+        return
+    if ssh is None:
+        raise RuntimeError("SSH transport required to close a workspace on an unsaved host")
+    sess = shlex.quote(machine.get("session") or "default")
+    res = ssh["run"](f"herdr --session {sess} workspace close {shlex.quote(workspace_id)}", check=False)
+    if res.returncode != 0:
+        err = res.stderr.decode("utf-8", "replace").strip() or res.stdout.decode("utf-8", "replace").strip()
+        raise RuntimeError(f"Remote `herdr workspace close` failed: {err}")
 
 
 def export_tab_layouts(

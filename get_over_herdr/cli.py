@@ -12,12 +12,14 @@ from . import __version__, ssh_mux
 from .install import DEFAULT_KEY, run_install
 from .sessions import pull_session
 from .workspace import (
+    close_remote_workspace,
     dirty_git_dirs,
     export_tab_layouts,
-    herdr_cli,
     list_machines,
     remote_snapshot,
+    remote_snapshot_ssh,
     replay_workspace,
+    resolve_machine,
 )
 
 SUPPORTED_AGENTS = ("agy", "claude", "codex", "omp", "pi", "opencode")
@@ -165,41 +167,59 @@ def _pull_workspace(
             remote_session = machine.get("session", "default")
             layouts = export_tab_layouts(ssh, remote_session, [tab["tab_id"] for tab in tabs])
 
-    if dry_run:
-        print(f"[dry-run] would replay '{ws_label}' ({len(tabs)}t/{len(panes)}p, {len(resume_cmds)} agent(s))")
-        return
+        if dry_run:
+            print(f"[dry-run] would replay '{ws_label}' ({len(tabs)}t/{len(panes)}p, {len(resume_cmds)} agent(s))")
+            return
 
-    # Layer 2: replay workspace, tabs, split geometry, and resumed agents locally.
-    local_ws_id = replay_workspace(workspace, tabs, layouts, resume_cmds)
-    print(f"Created local workspace {local_ws_id} '{ws_label}' ({len(tabs)}t/{len(panes)}p, {len(resume_cmds)} agent(s)).")
+        # Layer 2: replay workspace, tabs, split geometry, and resumed agents locally.
+        local_ws_id = replay_workspace(workspace, tabs, layouts, resume_cmds)
+        print(f"Created local workspace {local_ws_id} '{ws_label}' ({len(tabs)}t/{len(panes)}p, {len(resume_cmds)} agent(s)).")
 
-    # Only close the remote workspace after the local replay has succeeded.
-    if move:
-        herdr_cli("workspace", "close", workspace_id, machine=machine["label"])
-        print(f"Closed remote workspace {workspace_id} on {machine['label']}.")
+        # Only close the remote workspace after the local replay has succeeded.
+        if move:
+            close_remote_workspace(machine, workspace_id, ssh=ssh)
+            print(f"Closed remote workspace {workspace_id} on {machine['label']}.")
 
 
-def _pick_interactive(*, dry_run: bool, allow_dirty: bool = False) -> None:
-    """List remote workspaces across all saved Herdr machines in a picker and pull selection.
+def _pick_interactive(
+    *,
+    dry_run: bool,
+    allow_dirty: bool = False,
+    host: str | None = None,
+    remote_session: str = "default",
+) -> None:
+    """List remote workspaces in a picker (all saved machines, or one `--host`) and pull selection.
 
     Uses `fzf` when available, falling back to a numbered terminal prompt otherwise.
 
     Args:
         dry_run: If True, preview the pull without modifying local state.
         allow_dirty: If True, bypass git clean-tree enforcement.
+        host: Optional SSH host or saved machine label to query directly (no `herdr machine add` needed).
+        remote_session: Remote Herdr session name when querying an unsaved `--host`.
 
     Raises:
         RuntimeError: If no machines are configured or none have reachable workspaces.
     """
-    machines = list_machines()
-    if not machines:
-        raise RuntimeError("No saved Herdr machines. Add one with: herdr machine add <ssh-host>")
+    if host:
+        machines = [resolve_machine(host, remote_session=remote_session)]
+    else:
+        machines = list_machines()
+        if not machines:
+            raise RuntimeError(
+                "No saved Herdr machines. Add one with `herdr machine add <ssh-host>`, "
+                "or pass `--host <ssh-host>` to query directly over SSH."
+            )
 
     choices = []
     skipped_machines = 0
     for machine in machines:
         try:
-            snapshot = remote_snapshot(machine["label"])
+            if machine.get("saved", True):
+                snapshot = remote_snapshot(machine["label"])
+            else:
+                with ssh_mux(machine["target"]) as ssh:
+                    snapshot = remote_snapshot_ssh(ssh, machine.get("session", "default"))
         except RuntimeError:
             skipped_machines += 1
             continue
@@ -278,14 +298,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--popup", action="store_true", help="Pause on error before closing a Herdr popup")
+    parser.add_argument("--host", default=None, help="Query a specific SSH host directly (no `herdr machine add` required)")
+    parser.add_argument("--remote-session", default="default", help="Remote Herdr session name for unsaved SSH hosts (default: default)")
     parser.add_argument("--allow-dirty", action="store_true", help="Allow pulling even with uncommitted git changes")
     parser.add_argument("-n", "--dry-run", action="store_true", help="Preview without syncing or creating panes")
 
     subparsers = parser.add_subparsers(dest="command")
 
     ws_parser = subparsers.add_parser("workspace", help="Pull one remote workspace")
-    ws_parser.add_argument("machine", help="Saved Herdr machine label, ID, or SSH target")
+    ws_parser.add_argument("machine", help="Saved Herdr machine label/ID or any raw SSH host")
     ws_parser.add_argument("workspace_id", help="Remote workspace ID (e.g. w48)")
+    ws_parser.add_argument("--remote-session", default="default", help="Remote Herdr session name if host is not saved in Herdr")
     ws_parser.add_argument("--move", action="store_true", help="Close remote workspace after pulling locally")
     ws_parser.add_argument("--allow-dirty", action="store_true", help="Allow pulling with uncommitted git changes")
     ws_parser.add_argument("-n", "--dry-run", action="store_true", help="Preview only")
@@ -324,13 +347,12 @@ def main(argv: list[str]) -> int:
     args = _build_parser().parse_args(argv)
     try:
         if args.command == "workspace":
-            machine = next(
-                (m for m in list_machines() if args.machine in (m["label"], m["id"], m["target"])),
-                None,
-            )
-            if machine is None:
-                raise RuntimeError(f"Unknown Herdr machine: {args.machine}")
-            snapshot = remote_snapshot(machine["label"])
+            machine = resolve_machine(args.machine, remote_session=args.remote_session)
+            if machine.get("saved", True):
+                snapshot = remote_snapshot(machine["label"])
+            else:
+                with ssh_mux(machine["target"]) as ssh:
+                    snapshot = remote_snapshot_ssh(ssh, machine.get("session", "default"))
             _pull_workspace(
                 machine,
                 snapshot,
@@ -350,7 +372,12 @@ def main(argv: list[str]) -> int:
                 keybind_only=args.keybind_only,
             )
         else:
-            _pick_interactive(dry_run=args.dry_run, allow_dirty=args.allow_dirty)
+            _pick_interactive(
+                dry_run=args.dry_run,
+                allow_dirty=args.allow_dirty,
+                host=args.host,
+                remote_session=args.remote_session,
+            )
         return 0
 
     except (RuntimeError, ValueError, subprocess.CalledProcessError) as exc:

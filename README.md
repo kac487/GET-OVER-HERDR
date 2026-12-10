@@ -48,7 +48,7 @@ get-over-herdr (prefix+shift+p popup or CLI)
 
 ## Requirements
 
-- [Herdr](https://herdr.dev) `>= 0.9.5` with one or more saved SSH machines (`herdr machine add <host>`)
+- [Herdr](https://herdr.dev) `>= 0.9.5` (works with saved machines from `herdr machine add <host>` *or* any SSH host directly via `--host`)
 - `python3 >= 3.10`, `ssh`, `rsync`, `git` (zero third-party Python dependencies)
 - `fzf` (optional; falls back to a numbered terminal picker if absent)
 - Matching `$HOME` and project directory paths across machines (or a symlink)
@@ -111,11 +111,14 @@ Then run `get-over-herdr install` to install the Herdr plugin and map `prefix+sh
 # Interactive picker across all saved Herdr machines
 get-over-herdr
 
+# Interactive picker against any SSH host directly (no `herdr machine add` required)
+get-over-herdr --host <ssh-host> [--remote-session <name>]
+
 # Install plugin + bind default keybinding if unmapped (supports --key, --keybind-only, --config)
 get-over-herdr install
 
-# Pull a specific remote workspace (copy or move)
-get-over-herdr workspace <machine> <workspace_id> [--move] [--allow-dirty] [--dry-run]
+# Pull a specific remote workspace from a saved machine OR any raw SSH host
+get-over-herdr workspace <machine-or-ssh-host> <workspace_id> [--move] [--allow-dirty] [--dry-run]
 
 # Pull a single harness session standalone (no Herdr workspace changes)
 get-over-herdr session <ssh-host> <agy|claude|codex|omp|pi|opencode> <session_id> [--cwd <path>] [--dry-run]

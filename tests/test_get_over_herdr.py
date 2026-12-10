@@ -15,7 +15,8 @@ import unittest
 from get_over_herdr import parse_target, remote_script_path
 from get_over_herdr.install import check_prereqs, ensure_keybinding
 from get_over_herdr.sessions import pull_session, resume_command
-from get_over_herdr.workspace import _detect_worktree, _layout_leaves, _strip_pane_ids, dirty_git_dirs
+from get_over_herdr import workspace as ws_mod
+from get_over_herdr.workspace import _detect_worktree, _layout_leaves, _strip_pane_ids, dirty_git_dirs, remote_snapshot_ssh, resolve_machine
 
 
 def _make_loopback_ssh(remote_home: str) -> dict:
@@ -73,6 +74,29 @@ class TestTransportAndResume(unittest.TestCase):
         self.assertEqual(resume_command("opencode", "ses_123"), "opencode --session ses_123")
         with self.assertRaises(RuntimeError):
             resume_command("unknown-agent", "abc")
+
+    def test_resolve_machine_falls_back_to_adhoc_ssh(self) -> None:
+        orig_list = ws_mod.list_machines
+        ws_mod.list_machines = lambda: [
+            {"id": "p1", "label": "yoshi", "target": "yoshi", "session": "default", "enabled": True, "saved": True}
+        ]
+        try:
+            saved = resolve_machine("yoshi")
+            self.assertTrue(saved["saved"])
+            adhoc = resolve_machine("ssh://alice@workbox:2222", remote_session="agents")
+            self.assertFalse(adhoc["saved"])
+            self.assertEqual(adhoc["target"], "ssh://alice@workbox:2222")
+            self.assertEqual(adhoc["session"], "agents")
+        finally:
+            ws_mod.list_machines = orig_list
+
+    def test_remote_snapshot_ssh_parses_payload(self) -> None:
+        payload = json.dumps({"result": {"snapshot": {"workspaces": [{"workspace_id": "w1"}]}}}).encode()
+        fake_ssh = {
+            "run": lambda cmd, check=True: subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=b"")
+        }
+        snap = remote_snapshot_ssh(fake_ssh, "default")
+        self.assertEqual(snap["workspaces"][0]["workspace_id"], "w1")
 
 
 class TestLayoutHelpers(unittest.TestCase):
