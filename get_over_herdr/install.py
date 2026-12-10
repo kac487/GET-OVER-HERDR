@@ -241,6 +241,70 @@ def ensure_keybinding(
     return "added", f"Bound `{key}` -> `{command}` in {path}."
 
 
+def remove_keybinding(
+    config_path: str | None = None,
+    *,
+    command: str = DEFAULT_COMMAND,
+) -> tuple[str, str]:
+    """Remove any `[[keys.command]]` block bound to `command` from Herdr's `config.toml`.
+
+    Preserves all other keybindings, sections, and comments untouched.
+
+    Args:
+        config_path: Optional override path to `config.toml`.
+        command: Qualified Herdr plugin action ID to remove (default `"get-over-herdr.pull"`).
+
+    Returns:
+        Tuple `(status, message)` where `status` is `"removed"`, `"not_found"`, or `"unwritable"`.
+    """
+    path = resolve_config_path(config_path)
+    if not os.path.isfile(path):
+        return "not_found", f"No config file at {path}."
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError as exc:
+        return "unwritable", f"Could not read {path} ({exc}); remove the keybinding manually."
+
+    cmd_pattern = re.compile(rf'^\s*command\s*=\s*["\']{re.escape(command)}["\']\s*(?:#.*)?$')
+
+    kept: list[str] = []
+    removed_count = 0
+    idx = 0
+    while idx < len(lines):
+        stripped = lines[idx].split("#", 1)[0].strip()
+        if stripped == "[[keys.command]]":
+            # Collect lines until the next TOML table header or EOF.
+            end = idx + 1
+            while end < len(lines) and not lines[end].split("#", 1)[0].strip().startswith("["):
+                end += 1
+            block = lines[idx:end]
+            if any(cmd_pattern.match(line) for line in block):
+                removed_count += 1
+                # Drop a single blank separator line right before the removed block if present.
+                if kept and kept[-1].strip() == "":
+                    kept.pop()
+                idx = end
+                continue
+            kept.extend(block)
+            idx = end
+            continue
+        kept.append(lines[idx])
+        idx += 1
+
+    if removed_count == 0:
+        return "not_found", f"No `{command}` keybinding found in {path}."
+
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.writelines(kept)
+    except OSError as exc:
+        return "unwritable", f"Could not write {path} ({exc}); remove the `{command}` block manually."
+
+    return "removed", f"Removed `{command}` keybinding from {path}."
+
+
 def reload_herdr_config() -> bool:
     """Ask every running Herdr session to reload `config.toml` (best-effort, never raises).
 
@@ -323,4 +387,45 @@ def run_install(
 
     if status == "added" and reload_herdr_config():
         print("Reloaded Herdr config.")
+    return 0
+
+
+def run_uninstall(
+    *,
+    config_path: str | None = None,
+    keybind_only: bool = False,
+    plugin_id: str = "get-over-herdr",
+) -> int:
+    """Remove the `get-over-herdr` keybinding from `config.toml` and uninstall the Herdr plugin.
+
+    Args:
+        config_path: Optional path to Herdr's `config.toml`.
+        keybind_only: If True, only remove the `config.toml` keybinding (skip `herdr plugin uninstall`).
+        plugin_id: Herdr plugin ID to uninstall (default `"get-over-herdr"`).
+
+    Returns:
+        Process exit code (`0` on success, non-zero if `herdr plugin uninstall` fails).
+    """
+    status, message = remove_keybinding(config_path)
+    print(message)
+
+    if status == "removed" and reload_herdr_config():
+        print("Reloaded Herdr config.")
+
+    if not keybind_only:
+        herdr_bin = os.environ.get("HERDR_BIN_PATH") or "herdr"
+        list_res = subprocess.run(
+            [herdr_bin, "plugin", "list"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        if f"- {plugin_id} " in (list_res.stdout or ""):
+            uninst = subprocess.run([herdr_bin, "plugin", "uninstall", plugin_id], check=False)
+            if uninst.returncode != 0:
+                return uninst.returncode
+        else:
+            print(f"Plugin `{plugin_id}` is not installed in Herdr.")
+
     return 0

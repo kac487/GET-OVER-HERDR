@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from get_over_herdr import parse_target, remote_script_path
-from get_over_herdr.install import check_prereqs, ensure_keybinding
+from get_over_herdr.install import check_prereqs, ensure_keybinding, remove_keybinding
 from get_over_herdr.sessions import pull_session, resume_command
 from get_over_herdr import workspace as ws_mod
 from get_over_herdr.workspace import _detect_worktree, _layout_leaves, _strip_pane_ids, dirty_git_dirs, remote_snapshot_ssh, resolve_machine
@@ -375,6 +375,32 @@ class TestKeybindInstaller(unittest.TestCase):
         req, opt = check_prereqs(which=lambda name: None if name in ("rsync", "fzf") else f"/usr/bin/{name}")
         self.assertEqual(req, ["rsync"])
         self.assertEqual(opt, ["fzf"])
+
+    def test_remove_keybinding_preserves_other_blocks_and_is_idempotent(self) -> None:
+        initial = (
+            "# top comment\n"
+            "[theme]\n"
+            'name = "one-dark"\n'
+            "\n"
+            "[[keys.command]]\n"
+            'key = "prefix+shift+g"\n'
+            'type = "plugin_action"\n'
+            'command = "worktrunk.open"\n'
+            'description = "Worktree"\n'
+        )
+        with open(self.cfg, "w", encoding="utf-8") as handle:
+            handle.write(initial)
+
+        status, _ = ensure_keybinding(self.cfg)
+        self.assertEqual(status, "added")
+
+        rm_status, _ = remove_keybinding(self.cfg)
+        self.assertEqual(rm_status, "removed")
+        self.assertEqual(self._read_cfg(), initial)
+
+        # Second call is a clean no-op.
+        rm_status2, _ = remove_keybinding(self.cfg)
+        self.assertEqual(rm_status2, "not_found")
 
 
 if __name__ == "__main__":

@@ -109,6 +109,18 @@ uv tool install git+https://github.com/kac487/GET-OVER-HERDR
 
 Then run `get-over-herdr install` to install the Herdr plugin and map `prefix+shift+p` in one step.
 
+### Uninstall
+
+```bash
+# If installed as a CLI (removes keybinding from config.toml + uninstalls Herdr plugin)
+get-over-herdr uninstall
+uv tool uninstall get-over-herdr   # if installed via uv
+
+# If installed only via `herdr plugin install`
+herdr plugin uninstall get-over-herdr
+```
+*(If uninstalling directly via `herdr plugin uninstall`, remove the `get-over-herdr.pull` block from `~/.config/herdr/config.toml` as well.)*
+
 ## CLI usage
 
 ```bash
@@ -120,6 +132,9 @@ get-over-herdr --host <ssh-host> [--remote-session <name>]
 
 # Install plugin + bind default keybinding if unmapped (supports --key, --keybind-only, --config)
 get-over-herdr install
+
+# Remove keybinding from config.toml + uninstall the Herdr plugin (supports --keybind-only, --config)
+get-over-herdr uninstall
 
 # Pull a specific remote workspace from a saved machine OR any raw SSH host
 get-over-herdr workspace <machine-or-ssh-host> <workspace_id> [--move] [--allow-dirty] [--dry-run]

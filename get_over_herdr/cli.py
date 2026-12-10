@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from . import __version__, ssh_mux
-from .install import DEFAULT_KEY, run_install
+from .install import DEFAULT_KEY, run_install, run_uninstall
 from .sessions import pull_session
 from .workspace import (
     close_remote_workspace,
@@ -336,6 +336,13 @@ def _build_parser() -> argparse.ArgumentParser:
     inst_parser.add_argument("--config", default=None, help="Path to Herdr config.toml (default: $HERDR_CONFIG_PATH or ~/.config/herdr/config.toml)")
     inst_parser.add_argument("--keybind-only", action="store_true", help="Only configure config.toml (skip `herdr plugin install`)")
 
+    uninst_parser = subparsers.add_parser(
+        "uninstall",
+        help="Remove the get-over-herdr keybinding from config.toml and uninstall the Herdr plugin",
+    )
+    uninst_parser.add_argument("--config", default=None, help="Path to Herdr config.toml (default: $HERDR_CONFIG_PATH or ~/.config/herdr/config.toml)")
+    uninst_parser.add_argument("--keybind-only", action="store_true", help="Only remove the config.toml keybinding (keep plugin installed)")
+
     return parser
 
 
@@ -372,6 +379,11 @@ def main(argv: list[str]) -> int:
         elif args.command == "install":
             return run_install(
                 key=args.key,
+                config_path=args.config,
+                keybind_only=args.keybind_only,
+            )
+        elif args.command == "uninstall":
+            return run_uninstall(
                 config_path=args.config,
                 keybind_only=args.keybind_only,
             )
