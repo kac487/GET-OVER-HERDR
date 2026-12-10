@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from get_over_herdr import parse_target, remote_script_path
-from get_over_herdr.install import ensure_keybinding
+from get_over_herdr.install import check_prereqs, ensure_keybinding
 from get_over_herdr.sessions import pull_session, resume_command
 from get_over_herdr.workspace import _detect_worktree, _layout_leaves, _strip_pane_ids, dirty_git_dirs
 
@@ -341,6 +341,16 @@ class TestKeybindInstaller(unittest.TestCase):
             self.assertEqual(status, "unwritable")
         finally:
             os.chmod(self.cfg, 0o644)
+
+    def test_check_prereqs_detects_missing_required_and_optional(self) -> None:
+        # All present
+        req, opt = check_prereqs(which=lambda name: f"/usr/bin/{name}")
+        self.assertEqual((req, opt), ([], []))
+
+        # Missing rsync (required) and fzf (optional)
+        req, opt = check_prereqs(which=lambda name: None if name in ("rsync", "fzf") else f"/usr/bin/{name}")
+        self.assertEqual(req, ["rsync"])
+        self.assertEqual(opt, ["fzf"])
 
 
 if __name__ == "__main__":

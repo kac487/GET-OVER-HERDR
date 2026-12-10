@@ -10,8 +10,10 @@ Existing comments and formatting in `config.toml` are preserved by appending rat
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -19,6 +21,52 @@ DEFAULT_KEY = "prefix+shift+p"
 DEFAULT_COMMAND = "get-over-herdr.pull"
 DEFAULT_DESCRIPTION = "GET OVER HERDR! Pull remote workspace to Local"
 DEFAULT_REPO = "kac487/GET-OVER-HERDR"
+
+REQUIRED_TOOLS = ("ssh", "rsync", "git")
+OPTIONAL_TOOLS = ("fzf",)
+
+
+def _install_hint(packages: list[str]) -> str:
+    """Return a platform-appropriate package-manager hint for installing `packages`.
+
+    Args:
+        packages: Missing binary/package names (e.g. `["rsync", "fzf"]`).
+
+    Returns:
+        Suggested shell command string for macOS or Linux.
+    """
+    pkgs = " ".join(packages)
+    if sys.platform == "darwin":
+        return f"brew install {pkgs}"
+    for mgr, prefix in (
+        ("apt-get", "sudo apt install -y"),
+        ("dnf", "sudo dnf install -y"),
+        ("pacman", "sudo pacman -S"),
+        ("apk", "sudo apk add"),
+    ):
+        if shutil.which(mgr):
+            return f"{prefix} {pkgs}"
+    return f"install via your package manager: {pkgs}"
+
+
+def check_prereqs(*, which=shutil.which) -> tuple[list[str], list[str]]:
+    """Verify required and optional runtime prerequisites exist on `PATH`.
+
+    Args:
+        which: Lookup callable (defaults to `shutil.which`; injectable for tests).
+
+    Returns:
+        Tuple `(missing_required, missing_optional)` of missing tool/runtime names.
+    """
+    missing_required: list[str] = []
+    if sys.version_info < (3, 10):
+        missing_required.append("python3>=3.10")
+    for tool in REQUIRED_TOOLS:
+        if not which(tool):
+            missing_required.append(tool)
+
+    missing_optional = [tool for tool in OPTIONAL_TOOLS if not which(tool)]
+    return missing_required, missing_optional
 
 
 def resolve_config_path(override: str | None = None) -> str:
@@ -199,8 +247,6 @@ def reload_herdr_config() -> bool:
     Returns:
         True if at least one running Herdr server reloaded cleanly, False otherwise.
     """
-    import json
-
     herdr_bin = os.environ.get("HERDR_BIN_PATH") or "herdr"
     reloaded = False
     try:
@@ -236,7 +282,7 @@ def run_install(
     keybind_only: bool = False,
     repo: str = DEFAULT_REPO,
 ) -> int:
-    """Install the Herdr plugin (unless `keybind_only`) and map its keybinding if unmapped.
+    """Verify prerequisites, install the Herdr plugin (unless `keybind_only`), and map keybinding.
 
     Args:
         key: Desired Herdr keybinding chord (default `"prefix+shift+p"`).
@@ -245,8 +291,19 @@ def run_install(
         repo: GitHub `owner/repo` passed to `herdr plugin install`.
 
     Returns:
-        Process exit code (`0` on success, non-zero if `herdr plugin install` fails).
+        Process exit code (`0` on success, `1` if required prerequisites are missing or install fails).
     """
+    missing_req, missing_opt = check_prereqs()
+    if missing_req:
+        print(f"Missing required prerequisite(s): {', '.join(missing_req)}", file=sys.stderr)
+        print(f"Install with: {_install_hint(missing_req)}", file=sys.stderr)
+        return 1
+    if missing_opt:
+        print(
+            f"Note: optional tool(s) not found ({', '.join(missing_opt)}); "
+            f"falling back to numbered picker. Install with: {_install_hint(missing_opt)}"
+        )
+
     if not keybind_only:
         herdr_bin = os.environ.get("HERDR_BIN_PATH") or "herdr"
         list_res = subprocess.run(

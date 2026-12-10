@@ -115,6 +115,17 @@ def _pull_workspace(
 
     resume_cmds: dict[str, str] = {}
     with ssh_mux(machine["target"]) as ssh:
+        # Verify remote host has `python3` and `rsync` before attempting transfers.
+        remote_check = ssh["run"](
+            "for tool in python3 rsync; do command -v \"$tool\" >/dev/null 2>&1 || echo \"$tool\"; done",
+            check=False,
+        )
+        missing_remote = remote_check.stdout.decode().split()
+        if missing_remote:
+            raise RuntimeError(
+                f"Remote machine '{machine['label']}' is missing required tool(s): {', '.join(missing_remote)}"
+            )
+
         local_home = os.path.expanduser("~")
         remote_home = ssh["remote_home"]()
         if local_home != remote_home:

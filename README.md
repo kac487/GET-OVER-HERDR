@@ -66,9 +66,9 @@ That's it—press `prefix+shift+p` from Local to open the picker:
 - **`Ctrl-X`** — move to Local (closes the remote workspace after local replay succeeds)
 - **`Esc`** — cancel
 
-**What the installer does automatically:** during `herdr plugin install`, the `[[build]]` hook runs `get-over-herdr install --keybind-only`, which appends `prefix+shift+p` -> `get-over-herdr.pull` to `~/.config/herdr/config.toml` (honoring `$HERDR_CONFIG_PATH`) and reloads any running Herdr sessions—**only if**:
-1. `get-over-herdr.pull` is not already bound anywhere in `config.toml`, and
-2. `prefix+shift+p` is not already used by another `[keys]` or `[[keys.command]]` binding.
+**What the installer does automatically:** during `herdr plugin install`, the `[[build]]` hook runs `get-over-herdr install --keybind-only`, which:
+1. Checks required prerequisites (`python3 >= 3.10`, `ssh`, `rsync`, `git`) and prints an OS-specific install command if any are missing (and notes if optional `fzf` isn't installed).
+2. Appends `prefix+shift+p` -> `get-over-herdr.pull` to `~/.config/herdr/config.toml` (honoring `$HERDR_CONFIG_PATH`) and reloads any running Herdr sessions—**only if** neither `get-over-herdr.pull` nor `prefix+shift+p` is already bound in `[keys]` or `[[keys.command]]`.
 
 If `prefix+shift+p` is already taken (or `config.toml` is read-only), install leaves your config untouched and prints a snippet so you can bind another key.
 
