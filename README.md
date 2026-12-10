@@ -16,23 +16,27 @@ Naive approaches break quickly:
 
 ## How it works
 
-```
-get-over-herdr (prefix+shift+p popup or CLI)
-  |
-  |-- 1. Preflight guards (fail fast before touching anything)
-  |      * Every pane directory must exist locally
-  |      * Git working trees must be clean on both local and remote (--allow-dirty to override)
-  |
-  |-- 2. Live-safe session sync (over one SSH ControlMaster socket)
-  |      * agy:      online SQLite .backup() (+ subagents) + brain/ + annotations/
-  |      * opencode: opencode session export -> opencode session import (never overwrites opencode.db)
-  |      * claude / codex / omp / pi: rsync -auz of the matching session files
-  |
-  \-- 3. Native Herdr workspace replay
-         * `herdr worktree open` (for git worktrees, preserving sidebar nesting) or `workspace create`
-         * `layout.export` -> `layout.apply` per tab (exact split tree & ratios)
-         * `herdr pane run` queues each agent's resume command in its interactive shell
-         * Optionally closes the remote workspace (`Ctrl-X` / `--move`) so UUIDs don't diverge
+```mermaid
+flowchart TD
+    Start["get-over-herdr (prefix+shift+p popup or --host)"]
+    Discover["1. Discover remote workspaces\nherdr --machine api snapshot or SSH api snapshot"]
+    Guards["2. Preflight guards (fail fast)\nVerify local pane dirs exist\nVerify local + remote git trees are clean"]
+    Sync["3. Live-safe session sync (single SSH ControlMaster)"]
+    Agy["agy: online sqlite3.backup() + subagents\nbrain/ + annotations/"]
+    OC["opencode: session export -> session import\n(never overwrites opencode.db)"]
+    Files["claude / codex / omp / pi:\nrsync -auz matching session files"]
+    Replay["4. Native Herdr workspace replay\nworktree open (or workspace create)\nlayout.export -> layout.apply per tab\npane run queues agent resume commands"]
+    Move{"Move mode?\n(Ctrl-X / --move)"}
+    Close["Close remote workspace"]
+    Done["Focus local workspace"]
+
+    Start --> Discover --> Guards --> Sync
+    Sync --> Agy --> Replay
+    Sync --> OC --> Replay
+    Sync --> Files --> Replay
+    Replay --> Move
+    Move -- Yes --> Close --> Done
+    Move -- No --> Done
 ```
 
 ## Supported harnesses
