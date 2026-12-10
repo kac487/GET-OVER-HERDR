@@ -1,5 +1,7 @@
 # GET OVER HERDR!
 
+![GET OVER HERDR!](assets/get-over-herdr-info.webp)
+
 A [Herdr](https://herdr.dev) plugin and CLI for yanking remote workspaces—tabs, exact split layouts, git worktree grouping, and live AI coding agent sessions—from any saved SSH machine onto Local.
 
 ## Why this plugin
