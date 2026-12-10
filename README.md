@@ -17,26 +17,15 @@ Naive approaches break quickly:
 ## How it works
 
 ```mermaid
-flowchart TD
-    Start["get-over-herdr (prefix+shift+p popup or --host)"]
-    Discover["1. Discover remote workspaces\nherdr --machine api snapshot or SSH api snapshot"]
-    Guards["2. Preflight guards (fail fast)\nVerify local pane dirs exist\nVerify local + remote git trees are clean"]
-    Sync["3. Live-safe session sync (single SSH ControlMaster)"]
-    Agy["agy: online sqlite3.backup() + subagents\nbrain/ + annotations/"]
-    OC["opencode: session export -> session import\n(never overwrites opencode.db)"]
-    Files["claude / codex / omp / pi:\nrsync -auz matching session files"]
-    Replay["4. Native Herdr workspace replay\nworktree open (or workspace create)\nlayout.export -> layout.apply per tab\npane run queues agent resume commands"]
-    Move{"Move mode?\n(Ctrl-X / --move)"}
-    Close["Close remote workspace"]
-    Done["Focus local workspace"]
+flowchart LR
+    Pick["1. Pick workspace\n(saved machine or SSH)"]
+    Guard["2. Preflight\n(local dirs + clean git)"]
+    Sync["3. Sync sessions\n(agy / opencode / JSONL)"]
+    Replay["4. Replay locally\n(layout.apply + resume)"]
+    Close["5. Close remote\n(Ctrl-X / --move)"]
 
-    Start --> Discover --> Guards --> Sync
-    Sync --> Agy --> Replay
-    Sync --> OC --> Replay
-    Sync --> Files --> Replay
-    Replay --> Move
-    Move -- Yes --> Close --> Done
-    Move -- No --> Done
+    Pick --> Guard --> Sync --> Replay
+    Replay -. optional .-> Close
 ```
 
 ## Supported harnesses
