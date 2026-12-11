@@ -4,8 +4,8 @@ Detailed installer options, full CLI flags, and local development notes for `GET
 
 ## Installer & keybinding details
 
-During `herdr plugin install kac487/GET-OVER-HERDR`, the `[[build]]` hook runs `get-over-herdr install --keybind-only`:
-1. Verifies required tools (`python3 >= 3.10`, `ssh`, `rsync`, `git`) and prints an OS-specific install hint if any are missing (and notes if optional `fzf` isn't installed).
+During `herdr plugin install kac487/GET-OVER-HERDR`, the `[[build]]` hook compiles the release binary (`cargo build --release`) and runs `get-over-herdr install --keybind-only`:
+1. Verifies required local tools (`ssh`, `rsync`, `git`) and prints an OS-specific install hint if any are missing (and notes if optional `fzf` isn't installed).
 2. Appends `prefix+shift+p` -> `get-over-herdr.pull` to `~/.config/herdr/config.toml` (honoring `$HERDR_CONFIG_PATH`) and reloads running Herdr sessions—**only if** neither `get-over-herdr.pull` nor `prefix+shift+p` is already bound in `[keys]` or `[[keys.command]]`.
 3. If `prefix+shift+p` is already taken or `config.toml` is read-only, leaves your config untouched and prints the manual snippet instead.
 
@@ -53,9 +53,11 @@ get-over-herdr uninstall [--keybind-only] [--config <path>]
 git clone https://github.com/kac487/GET-OVER-HERDR.git
 cd GET-OVER-HERDR
 
-# Link locally into Herdr
+# Build release binary and link locally into Herdr
+cargo build --release
 herdr plugin link "$PWD"
 
-# Run the stdlib test suite (zero external deps)
-python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
+# Run the test suite and linter
+cargo test
+cargo clippy --all-targets -- -D warnings
 ```

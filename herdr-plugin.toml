@@ -5,11 +5,11 @@ min_herdr_version = "0.9.5"
 description = "GET OVER HERE! Pull remote Herdr workspaces and AI coding agent sessions to Local"
 platforms = ["linux", "macos"]
 
-# During `herdr plugin install`, map `prefix+shift+p` in config.toml only if unmapped
-# (and neither `get-over-herdr.pull` nor `prefix+shift+p` is already configured).
-# Set `GET_OVER_HERDR_NO_KEYBIND=1` to skip touching config.toml.
+# During `herdr plugin install`, build the release binary and map `prefix+shift+p` in
+# config.toml only if unmapped (and neither `get-over-herdr.pull` nor `prefix+shift+p`
+# is already configured). Set `GET_OVER_HERDR_NO_KEYBIND=1` to skip touching config.toml.
 [[build]]
-command = ["python3", "-B", "bin/get-over-herdr", "install", "--keybind-only"]
+command = ["sh", "-c", "cargo build --release && exec ./target/release/get-over-herdr install --keybind-only"]
 platforms = ["linux", "macos"]
 
 [[actions]]
@@ -23,5 +23,5 @@ id = "picker"
 title = "GET OVER HERDR!"
 placement = "popup"
 width = "60%"
-height = "40%"
-command = ["sh", "-c", "exec python3 -B \"$HERDR_PLUGIN_ROOT/bin/get-over-herdr\" --popup"]
+height = "50%"
+command = ["sh", "-c", "exec \"$HERDR_PLUGIN_ROOT/target/release/get-over-herdr\" --popup"]

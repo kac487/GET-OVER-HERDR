@@ -30,7 +30,7 @@ Naive cross-machine syncing breaks in two ways:
 herdr plugin install kac487/GET-OVER-HERDR
 ```
 
-The installer checks prerequisites (`python3`, `ssh`, `rsync`, `git`), maps `prefix+shift+p` automatically if unmapped (leaving existing bindings untouched), and reloads running Herdr sessions. Set `GET_OVER_HERDR_NO_KEYBIND=1` to opt out of editing `config.toml`.
+The installer builds the Rust binary, checks prerequisites (`ssh`, `rsync`, `git`), maps `prefix+shift+p` automatically if unmapped (leaving existing bindings untouched), and reloads running Herdr sessions. Set `GET_OVER_HERDR_NO_KEYBIND=1` to opt out of editing `config.toml`.
 
 Press `prefix+shift+p` from Local to open the picker:
 - **`Enter`** — copy the workspace and its agent sessions to Local (keeps remote alive)
@@ -54,7 +54,7 @@ Plain shell panes, dev servers, and port-forwards reopen as fresh shells in thei
 
 ## CLI usage
 
-You can also install `get-over-herdr` onto your `PATH` (`uv tool install git+https://github.com/kac487/GET-OVER-HERDR`) and run it directly:
+You can also install `get-over-herdr` onto your `PATH` (`cargo install --git https://github.com/kac487/GET-OVER-HERDR`) and run it directly:
 
 ```bash
 get-over-herdr                                      # picker across saved Herdr machines
@@ -65,7 +65,7 @@ get-over-herdr session <host> <agent> <session_id>  # pull one agent session sta
 
 ## Requirements & caveats
 
-- **Requirements:** [Herdr](https://herdr.dev) `>= 0.9.5`, `python3 >= 3.10`, `ssh`, `rsync`, `git` (`fzf` optional; falls back to a numbered picker).
+- **Requirements:** [Herdr](https://herdr.dev) `>= 0.9.5`, `cargo` (to build from source), `ssh`, `rsync`, `git` (`fzf` optional; falls back to a numbered picker). Remote hosts need `python3` and `rsync`.
 - **Code travels via Git:** local directories must exist and git working trees must be clean on both machines (`--allow-dirty` overrides).
 - **Path parity:** `$HOME` and repo paths should match across machines.
 - **Avoid diverging UUIDs:** use `Ctrl-X` / `--move` (or close the remote pane) once you take over a thread locally.
@@ -75,7 +75,7 @@ get-over-herdr session <host> <agent> <session_id>  # pull one agent session sta
 ```bash
 # If installed as a CLI (removes config.toml keybinding + uninstalls Herdr plugin)
 get-over-herdr uninstall
-uv tool uninstall get-over-herdr   # if installed via uv
+cargo uninstall get-over-herdr     # if installed via cargo
 
 # If installed only via `herdr plugin install`
 herdr plugin uninstall get-over-herdr
